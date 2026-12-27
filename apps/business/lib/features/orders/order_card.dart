@@ -99,22 +99,9 @@ class OrderCard extends StatelessWidget {
   final VoidCallback? open;
   @override
   Widget build(BuildContext context) {
-    final g = order,
-        t = Theme.of(context),
-        s = context.say,
-        lines = g['lines'] as List;
-    final urgent =
-        g['eligible'] == true &&
-        ['confirmed', 'preparing', 'failed', 'accepted'].contains(g['state']);
-    final label = switch (g['state']) {
-      'confirmed' => s('مراجعة وقبول', 'Review order'),
-      'preparing' => s('متابعة التجهيز', 'Continue packing'),
-      'accepted' => s('تسليم للمندوب', 'Courier handoff'),
-      'failed' => s('مراجعة العودة', 'Review return'),
-      _ => s('تفاصيل الطلب', 'Order details'),
-    };
+    final t = Theme.of(context);
     return Padding(
-      padding: const EdgeInsets.only(bottom: 14),
+      padding: const EdgeInsets.only(bottom: 10),
       child: SeenPress(
         child: SeenPlate(
           kind: SeenSurface.card,
@@ -128,99 +115,69 @@ class OrderCard extends StatelessWidget {
             borderRadius: SeenRadius.card,
             onTap: open,
             child: Padding(
-              padding: const EdgeInsets.all(16),
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   Row(
                     children: [
-                      const Icon(Icons.inventory_2_outlined),
-                      const SizedBox(width: 10),
+                      const Icon(Icons.inventory_2_outlined, size: 20),
+                      const SizedBox(width: 8),
                       Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
+                        child: Text(
+                          shipmentText(context, order),
+                          style: t.textTheme.titleMedium,
+                        ),
+                      ),
+                      const SizedBox(width: 6),
+                      Flexible(
+                        child: Align(
+                          alignment: AlignmentDirectional.centerEnd,
+                          child: OrderBadge(order['state']),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    "${orderTitle(context, order)} · ${order['branch']}",
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: t.textTheme.bodySmall,
+                  ),
+                  const SizedBox(height: 8),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Wrap(
+                          alignment: WrapAlignment.spaceBetween,
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          spacing: 8,
                           children: [
                             Text(
-                              orderTitle(context, g),
-                              style: t.textTheme.titleMedium,
+                              order['created_at'],
+                              style: t.textTheme.bodySmall,
                             ),
                             Text(
-                              "${g['branch']} · ${shipmentText(context, g)}",
-                              style: t.textTheme.bodySmall,
+                              orderAmount(
+                                context,
+                                order['subtotal'] - order['discount'],
+                              ),
+                              style: t.textTheme.titleSmall,
                             ),
                           ],
                         ),
                       ),
-                      Flexible(
-                        child: Align(
-                          alignment: AlignmentDirectional.centerEnd,
-                          child: OrderBadge(g['state']),
+                      const SizedBox(width: 6),
+                      Icon(
+                        Icons.arrow_forward_ios,
+                        size: 14,
+                        semanticLabel: context.say(
+                          'تفاصيل الشحنة',
+                          'Shipment details',
                         ),
                       ),
                     ],
-                  ),
-                  Text(g['created_at'], style: t.textTheme.bodySmall),
-                  const Divider(height: SeenSpace.l),
-                  if (lines.isNotEmpty)
-                    OrderLine(lines.first)
-                  else
-                    Text(s('لا توجد أصناف', 'No items')),
-                  if (lines.length > 1)
-                    Text(
-                      "${s('أصناف أخرى', 'More items')} +${lines.length - 1}",
-                    ),
-                  const Divider(height: SeenSpace.l),
-                  Wrap(
-                    alignment: WrapAlignment.spaceBetween,
-                    spacing: 10,
-                    children: [
-                      Text(s('قيمة المنتجات', 'Goods total')),
-                      Text(
-                        orderAmount(context, g['subtotal'] - g['discount']),
-                        style: t.textTheme.titleMedium,
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 14),
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 10,
-                      vertical: 14,
-                    ),
-                    decoration: SeenStyle.box(
-                      context,
-                      urgent ? SeenSurface.primary : SeenSurface.control,
-                      corners: SeenCurve.control,
-                      classic: BoxDecoration(
-                        color: urgent
-                            ? Seen.gold
-                            : t.colorScheme.surfaceContainerLow,
-                        borderRadius: SeenRadius.card,
-                      ),
-                    ),
-                    child: Row(
-                      children: [
-                        Icon(
-                          Icons.local_shipping_outlined,
-                          size: 20,
-                          color: urgent ? Seen.ink : null,
-                        ),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: Text(
-                            label,
-                            style: t.textTheme.labelLarge?.copyWith(
-                              color: urgent ? Seen.ink : null,
-                            ),
-                          ),
-                        ),
-                        Icon(
-                          Icons.arrow_forward_ios,
-                          size: 16,
-                          color: urgent ? Seen.ink : null,
-                        ),
-                      ],
-                    ),
                   ),
                 ],
               ),
