@@ -9,8 +9,8 @@ extension OrderWords on BuildContext {
     'confirmed' => say('تم تأكيد الطلب', 'Order confirmed'),
     'preparing' => say('يجهّزها المتجر', 'Being prepared'),
     'ready' => say('جاهزة للاستلام من الفرع', 'Ready for courier'),
-    'assigned' => say('أُسندت إلى مندوب', 'Courier assigned'),
-    'accepted' => say('المندوب في طريقه إلى الفرع', 'Courier heading to store'),
+    'assigned' => say('بانتظار قبول المندوب', 'Awaiting courier acceptance'),
+    'accepted' => say('قبِل المندوب المهمة', 'Courier accepted'),
     'transit' => say('في الطريق إليك', 'On the way to you'),
     'failed' => say('تعذّر التسليم', 'Delivery failed'),
     'cancelled' => say('ملغاة', 'Cancelled'),
@@ -55,8 +55,49 @@ class ShipmentTrack extends StatelessWidget {
           ),
         ],
       );
+    final update = switch (g.dispatchPhase) {
+      'searching' => context.say(
+        'تبحث سين عن مندوب متاح للفرع.',
+        'SEEN is finding an available courier.',
+      ),
+      'review' => context.say(
+        'تتابع سين ترتيب استلام الشحنة.',
+        'SEEN is coordinating pickup.',
+      ),
+      'offered' => context.say(
+        'أُرسل عرض التوصيل، ولم يتأكد قبوله بعد.',
+        'An offer was sent. Acceptance is pending.',
+      ),
+      'received' => context.say(
+        'وصل العرض إلى المندوب وننتظر قبوله.',
+        'The courier received the offer. Acceptance is pending.',
+      ),
+      'accepted' => context.say(
+        'بانتظار الاستلام من الفرع. ستتاح المراسلة بعد الاستلام.',
+        'Waiting for pickup. Chat opens after collection.',
+      ),
+      'transit' => context.say(
+        'استلم المندوب شحنتك. المراسلة متاحة حتى التسليم.',
+        'Your courier has the shipment. Chat is available until delivery.',
+      ),
+      _ => null,
+    };
     return Column(
       children: [
+        if (update != null)
+          SeenPanel(
+            gold: true,
+            padding: const EdgeInsets.all(12),
+            children: [
+              Row(
+                children: [
+                  const SeenMotorcycleIcon(size: 26, filled: true),
+                  const SizedBox(width: 12),
+                  Expanded(child: Text(update, style: t.textTheme.bodyMedium)),
+                ],
+              ),
+            ],
+          ),
         for (var i = 0; i < shipmentSteps.length; i++)
           IntrinsicHeight(
             child: Row(
@@ -83,9 +124,7 @@ class ShipmentTrack extends StatelessWidget {
                             width: SeenStyle.glass(context) ? 5 : 3,
                             decoration: SeenStyle.box(
                               context,
-                              i < now
-                                  ? SeenSurface.primary
-                                  : SeenSurface.field,
+                              i < now ? SeenSurface.primary : SeenSurface.field,
                               corners: null,
                               classic: BoxDecoration(
                                 color: i < now
@@ -107,7 +146,11 @@ class ShipmentTrack extends StatelessWidget {
                       children: [
                         Text(
                           context.orderState(
-                            i == now ? state : shipmentSteps[i],
+                            i == now
+                                ? (g.dispatchPhase == 'searching'
+                                      ? 'ready'
+                                      : state)
+                                : shipmentSteps[i],
                           ),
                           style: i == now
                               ? t.textTheme.titleMedium
