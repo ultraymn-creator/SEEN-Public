@@ -23,6 +23,7 @@ export 'layout.dart';
 export 'motion.dart';
 export 'motorcycle.dart';
 export 'navigation.dart';
+export 'phone_field.dart';
 export 'photo_editor.dart';
 export 'portrait.dart';
 export 'settings.dart';
