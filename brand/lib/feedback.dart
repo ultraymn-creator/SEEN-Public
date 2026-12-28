@@ -66,7 +66,9 @@ Future<T?> seenSheet<T>(
     constraints: const BoxConstraints(maxWidth: SeenSize.sheet),
     builder: (sheet) => Padding(
       padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(sheet).bottom),
-      child: glass ? _Pane(dismissible, builder(sheet)) : builder(sheet),
+      child: glass
+          ? ClipRect(child: _Pane(dismissible, builder(sheet)))
+          : builder(sheet),
     ),
   );
 }
@@ -92,9 +94,8 @@ class _Pane extends StatelessWidget {
             if (dismissible)
               Semantics(
                 button: true,
-                label: MaterialLocalizations.of(
-                  context,
-                ).modalBarrierDismissLabel,
+                label: MaterialLocalizations.of(context)
+                    .modalBarrierDismissLabel,
                 onTap: () => Navigator.maybePop(context),
                 child: SizedBox(
                   height: 30,
@@ -103,9 +104,8 @@ class _Pane extends StatelessWidget {
                       width: 36,
                       height: 4,
                       decoration: ShapeDecoration(
-                        color: Theme.of(
-                          context,
-                        ).colorScheme.onSurface.withValues(alpha: .28),
+                        color: Theme.of(context).colorScheme.onSurface
+                            .withValues(alpha: .28),
                         shape: const StadiumBorder(),
                       ),
                     ),

@@ -122,18 +122,10 @@ class _SeenNotchBarState extends State<SeenNotchBar>
         builder: (context, box) {
           final count = widget.items.length;
           final length = rail ? box.maxHeight : box.maxWidth;
-          final minimum = 2 * (_Notch.half + 25) + (count - 1) * 50;
-          final extent = math.max(
-            length,
-            rail ? minimum : (count - 1) * 48.0 + 2 * (_Notch.half + 3),
-          );
-          final edge = math.min(
-            _Notch.half + 25,
-            (extent - (count - 1) * 48) / 2,
-          );
-          final corner = edge - _Notch.half - 1;
-          final step = (extent - 2 * edge) / (count - 1);
-          double axis(double i) => edge + i * step;
+          final layout = _BarLayout(length, count, rail, line);
+          final extent = layout.extent;
+          final step = layout.step;
+          double axis(double i) => layout.center(i);
           Offset point(double along, double depth) => rail
               ? Offset(rtl ? depth : cross - depth, along)
               : Offset(rtl ? extent - along : along, depth);
@@ -152,16 +144,16 @@ class _SeenNotchBarState extends State<SeenNotchBar>
               extent,
               body,
               rail || !rtl ? moving : extent - moving,
-              corner,
             );
             final plate = CustomPaint(
-              painter: _Plate(path, colors, glass),
+              foregroundPainter: glass ? _Plate(path, colors, true) : null,
+              painter: glass ? null : _Plate(path, colors, false),
               child: glass
                   ? ClipPath(
                       clipper: _Clip(path),
                       child: const Padding(
                         padding: EdgeInsets.only(top: 24),
-                        child: SeenGlass(radius: 24, child: SizedBox.expand()),
+                        child: SeenGlass(radius: 0, child: SizedBox.expand()),
                       ),
                     )
                   : const SizedBox.expand(),
@@ -204,9 +196,7 @@ class _SeenNotchBarState extends State<SeenNotchBar>
               );
             }
 
-            final labelWidth = rail
-                ? body - 12
-                : math.min(step - 4, 2 * edge - 4);
+            final labelWidth = rail ? body - 12 : step - 4;
             List<Widget> slot(int i) {
               final v = (1 - (pos - i).abs() / .55).clamp(0.0, 1.0);
               final emphasis =
@@ -280,15 +270,15 @@ class _SeenNotchBarState extends State<SeenNotchBar>
           }
 
           Widget hitArea(int i) {
-            final start = i == 0 ? 0.0 : axis(i - .5);
-            final end = i == count - 1 ? extent : axis(i + .5);
+            final span = rail ? step : cross;
+            final breadth = rail ? cross : step;
             final item = widget.items[i];
             final enabled = widget.onSelect != null && item.enabled;
             return Positioned.fromRect(
               rect: Rect.fromCenter(
-                center: point((start + end) / 2, cross / 2),
-                width: rail ? cross : end - start,
-                height: rail ? end - start : cross,
+                center: point(axis(i.toDouble()), cross / 2),
+                width: breadth,
+                height: span,
               ),
               child: Semantics(
                 key: ValueKey('seen-tab-$i'),
@@ -345,6 +335,22 @@ class _SeenNotchBarState extends State<SeenNotchBar>
   }
 }
 
+/// One grid drives paint, text, touch and semantics. Scroll only when the
+/// minimum usable cells cannot fit, including tall labels on the rail.
+class _BarLayout {
+  _BarLayout(double length, int count, bool rail, double line)
+    : extent = math.max(
+        length,
+        count * (rail ? math.max(68.0, 32 + line * 2) : 56.0),
+      ),
+      _count = count;
+
+  final double extent;
+  final int _count;
+  double get step => extent / _count;
+  double center(double index) => (index + .5) * step;
+}
+
 abstract final class _Notch {
   static const button = 24.0 * .8;
   static const radius = button + 4;
@@ -355,27 +361,34 @@ abstract final class _Notch {
   static final half = qx + 10;
 
   // The quadratic shoulders meet the circular arc at its tangent.
-  static Path path(double w, double height, double x, double corner) {
+  static Path path(double w, double height, double x) {
     const top = 24.0;
-
-    final r = Radius.circular(corner);
+    const corner = 24.0;
+    const r = Radius.circular(corner);
     final bottom = top + height;
-    return Path()
+    // Merge the shoulder into the end cap near the first and last cell.
+    // The controls at ±qx keep both joins tangent to the circular recess.
+    // Shorten each cap continuously as the recess approaches it. The two
+    // quadratic segments share a horizontal tangent at the top.
+    final left = math.min(corner, (x - qx) * .72);
+    final right = math.min(corner, (w - x - qx) * .72);
+    final p = Path()
       ..moveTo(0, top + corner)
-      ..arcToPoint(Offset(corner, top), radius: r)
-      ..lineTo(x - half, top)
+      ..quadraticBezierTo(0, top, left, top)
+      ..lineTo(math.max(left, x - half), top)
       ..quadraticBezierTo(x - qx, top, x - ex, top + ey)
       ..arcToPoint(
         Offset(x + ex, top + ey),
         radius: const Radius.circular(radius),
         clockwise: false,
       )
-      ..quadraticBezierTo(x + qx, top, x + half, top)
-      ..lineTo(w - corner, top)
-      ..arcToPoint(Offset(w, top + corner), radius: r)
+      ..quadraticBezierTo(x + qx, top, math.min(w - right, x + half), top)
+      ..lineTo(w - right, top)
+      ..quadraticBezierTo(w, top, w, top + corner);
+    return p
       ..lineTo(w, bottom - corner)
       ..arcToPoint(Offset(w - corner, bottom), radius: r)
-      ..lineTo(24, bottom)
+      ..lineTo(corner, bottom)
       ..arcToPoint(Offset(0, bottom - corner), radius: r)
       ..close();
   }
@@ -397,8 +410,10 @@ class _Plate extends CustomPainter {
   final bool glass;
   @override
   void paint(Canvas canvas, Size size) {
-    canvas.drawShadow(path, colors.shadow.withValues(alpha: .23), 5, glass);
-    if (!glass) canvas.drawPath(path, Paint()..color = colors.surface);
+    if (!glass) {
+      canvas.drawShadow(path, colors.shadow.withValues(alpha: .12), 2, false);
+      canvas.drawPath(path, Paint()..color = colors.surface);
+    }
     canvas.drawPath(
       path,
       Paint()
@@ -425,8 +440,8 @@ class _Button extends CustomPainter {
       center + const Offset(0, 3),
       radius,
       BoxShadow(
-        color: accent.withValues(alpha: dark ? 0.32 : .24),
-        blurRadius: 12,
+        color: accent.withValues(alpha: dark ? .20 : .14),
+        blurRadius: 6,
       ).toPaint(),
     );
     canvas.drawCircle(

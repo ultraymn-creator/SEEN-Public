@@ -147,7 +147,7 @@ class _MarketViewState extends State<MarketView> {
                 : searchBox(),
           ),
           if (market.home)
-            _SectionStrip(
+            MarketSectionStrip(
               selected: market.pick,
               margin: margin,
               entries: [
@@ -386,8 +386,9 @@ class _MarketViewState extends State<MarketView> {
 }
 
 /// Everything, the first page, then each main section the server publishes.
-class _SectionStrip extends StatelessWidget {
-  const _SectionStrip({
+class MarketSectionStrip extends StatelessWidget {
+  const MarketSectionStrip({
+    super.key,
     required this.selected,
     required this.entries,
     required this.onSelect,
@@ -402,14 +403,9 @@ class _SectionStrip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final t = Theme.of(context), glass = SeenStyle.glass(context);
-    return DecoratedBox(
-      decoration: glass
-          ? const BoxDecoration()
-          : BoxDecoration(
-              border: Border(
-                bottom: BorderSide(color: t.colorScheme.outlineVariant),
-              ),
-            ),
+    // Keep the viewport anchored at the reading edge even before data arrives.
+    return SizedBox(
+      width: double.infinity,
       child: SingleChildScrollView(
         scrollDirection: Axis.horizontal,
         padding: EdgeInsets.symmetric(horizontal: margin - 8),
@@ -417,6 +413,7 @@ class _SectionStrip extends StatelessWidget {
           children: [
             for (final (id, name) in entries)
               Builder(
+                key: ValueKey(id),
                 builder: (item) => Semantics(
                   selected: id == selected,
                   button: true,
@@ -428,12 +425,20 @@ class _SectionStrip extends StatelessWidget {
                       Scrollable.ensureVisible(
                         item,
                         alignment: .5,
+                        alignmentPolicy:
+                            id == MarketController.all ||
+                                id == MarketController.start
+                            ? ScrollPositionAlignmentPolicy.keepVisibleAtStart
+                            : ScrollPositionAlignmentPolicy.explicit,
                         duration: SeenMotion.of(item, SeenMotion.tab),
                         curve: SeenMotion.enter,
                       );
                     },
                     child: Container(
-                      constraints: const BoxConstraints(minHeight: 44),
+                      constraints: const BoxConstraints(
+                        minHeight: 48,
+                        minWidth: 48,
+                      ),
                       margin: glass
                           ? const EdgeInsets.symmetric(
                               horizontal: 3,

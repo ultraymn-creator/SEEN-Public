@@ -3,7 +3,6 @@ import 'package:material_ui/material_ui.dart';
 import 'motion.dart';
 import 'tokens.dart';
 import 'layout.dart';
-import 'glass.dart';
 import 'notch_bar.dart';
 export 'notch_bar.dart';
 
@@ -63,14 +62,15 @@ class SeenShell extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final window = SeenWindow.of(context);
-    final glass = SeenStyle.glass(context);
+    final showBottom =
+        !window.rail && MediaQuery.viewInsetsOf(context).bottom == 0;
     final bar = SafeArea(
       top: false,
       minimum: window.rail
           ? const EdgeInsets.symmetric(horizontal: 6, vertical: 8)
           : EdgeInsets.fromLTRB(
               window.tight ? 4 : 12,
-              6,
+              0,
               window.tight ? 4 : 12,
               10,
             ),
@@ -83,7 +83,7 @@ class SeenShell extends StatelessWidget {
       ),
     );
     return Scaffold(
-      extendBody: glass && !window.rail,
+      // Reserve the full bar footprint, including the glass cutout and corners.
       appBar: appBar,
       body: Row(
         children: [
@@ -91,7 +91,7 @@ class SeenShell extends StatelessWidget {
           Expanded(child: body),
         ],
       ),
-      bottomNavigationBar: window.rail ? null : bar,
+      bottomNavigationBar: showBottom ? bar : null,
     );
   }
 }

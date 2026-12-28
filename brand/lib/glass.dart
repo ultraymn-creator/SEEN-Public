@@ -225,6 +225,9 @@ class _Pane extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     var look = SeenStyle.look(context, kind);
+    // The navigation path owns the outer contour, including the recess.
+    final framed = radius == 0 && kind == SeenSurface.chrome;
+    if (framed) look = SeenLook(look.top, look.bottom, look.light);
     final corners = BorderRadius.circular(radius);
     final live =
         lg.GlassAdaptiveScopeData.of(context).effectiveQuality !=
@@ -233,7 +236,11 @@ class _Pane extends StatelessWidget {
         (ModalRoute.isCurrentOf(context) ?? true);
     if (!live) {
       return DecoratedBox(
-        decoration: SeenGlassBox(look: look.solid, corners: corners),
+        decoration: SeenGlassBox(
+          look: look.solid,
+          corners: corners,
+          lit: !framed,
+        ),
       );
     }
     // A dialog has to stay readable without a backdrop. A sheet has one.
@@ -253,10 +260,16 @@ class _Pane extends StatelessWidget {
         lightIntensity: light.dark ? 0.4 : .5,
         shadow: look.shadows,
       ),
-      child: DecoratedBox(
-        decoration: SeenGlassBox(look: look, corners: corners, body: false),
-        child: const SizedBox.expand(),
-      ),
+      child: framed
+          ? const SizedBox.expand()
+          : DecoratedBox(
+              decoration: SeenGlassBox(
+                look: look,
+                corners: corners,
+                body: false,
+              ),
+              child: const SizedBox.expand(),
+            ),
     );
   }
 }

@@ -663,22 +663,19 @@ class _SeenSearchFieldState extends State<SeenSearchField>
                 padding: const EdgeInsets.symmetric(vertical: 4),
                 child: field,
               ),
-              // Round panes that fit inside the field. Their reach stays.
+              // One surface belongs to the field. Keep the actions full size
+              // without painting separate glass plates behind their icons.
               IconButtonTheme(
                 data: IconButtonThemeData(
-                  style: glass
-                      ? IconButtonTheme.of(context).style?.copyWith(
-                          fixedSize: const WidgetStatePropertyAll(
-                            Size.square(32),
-                          ),
-                          minimumSize: const WidgetStatePropertyAll(
-                            Size.square(32),
-                          ),
-                          padding: const WidgetStatePropertyAll(
-                            EdgeInsets.zero,
-                          ),
-                        )
-                      : IconButtonTheme.of(context).style,
+                  style: IconButton.styleFrom(
+                    backgroundColor: Colors.transparent,
+                    shadowColor: Colors.transparent,
+                    elevation: 0,
+                    shape: const CircleBorder(),
+                    minimumSize: const Size.square(SeenSize.tap),
+                    fixedSize: const Size.square(SeenSize.tap),
+                    padding: EdgeInsets.zero,
+                  ),
                 ),
                 child: Row(mainAxisSize: MainAxisSize.min, children: buttons),
               ),
