@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import 'motion.dart';
 import 'tokens.dart';
 import 'layout.dart';
+import 'glass.dart';
 import 'notch_bar.dart';
 export 'notch_bar.dart';
 
@@ -83,15 +84,17 @@ class SeenShell extends StatelessWidget {
       ),
     );
     return Scaffold(
-      // Reserve the full bar footprint, including the glass cutout and corners.
+      // The backdrop stays below both layers. Keep page shadows and scroll
+      // effects inside the content viewport, away from the navigation.
+      backgroundColor: SeenStyle.glass(context) ? Colors.transparent : null,
       appBar: appBar,
       body: Row(
         children: [
           if (window.rail) bar,
-          Expanded(child: body),
+          Expanded(child: ClipRect(child: body)),
         ],
       ),
-      bottomNavigationBar: showBottom ? bar : null,
+      bottomNavigationBar: showBottom ? RepaintBoundary(child: bar) : null,
     );
   }
 }

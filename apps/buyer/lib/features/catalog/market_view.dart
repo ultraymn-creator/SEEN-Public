@@ -120,6 +120,8 @@ class _MarketViewState extends State<MarketView> {
 
   Widget page(BuildContext context) {
     final margin = SeenWindow.of(context).margin;
+    final labels = market.sectionLabels;
+    final ready = labels != null || market.sections.error != null;
     return SeenBody(
       width: SeenSize.wide,
       child: Column(
@@ -148,12 +150,13 @@ class _MarketViewState extends State<MarketView> {
           ),
           if (market.home)
             MarketSectionStrip(
+              ready: ready,
               selected: market.pick,
               margin: margin,
               entries: [
                 (MarketController.all, tr('الكل', 'All')),
                 (MarketController.start, tr('الرئيسية', 'Home')),
-                for (final c in market.sections.main) (c.id, c.name),
+                ...?labels,
               ],
               onSelect: select,
               retry: market.sections.error == null
@@ -161,33 +164,37 @@ class _MarketViewState extends State<MarketView> {
                   : market.sections.load,
             ),
           Expanded(
-            child: SeenRefresh(
-              onRefresh: market.refresh,
-              child: NotificationListener<ScrollUpdateNotification>(
-                onNotification: (n) {
-                  if (n.depth == 0 &&
-                      n.metrics.axis == Axis.vertical &&
-                      (n.scrollDelta ?? 0) > 0 &&
-                      n.metrics.extentAfter < 480 &&
-                      market.products.error == null)
-                    WidgetsBinding.instance.addPostFrameCallback((_) {
-                      if (mounted) market.more();
-                    });
-                  return false;
-                },
-                child: LayoutBuilder(
-                  builder: (context, bounds) => ListView(
-                    controller: scroll,
-                    physics: const AlwaysScrollableScrollPhysics(),
-                    keyboardDismissBehavior:
-                        ScrollViewKeyboardDismissBehavior.onDrag,
-                    padding: EdgeInsets.fromLTRB(
-                      margin,
-                      4,
-                      margin,
-                      24 + SeenStyle.under(context),
+            child: MarketContentReveal(
+              ready: !market.home || ready,
+              home: market.home,
+              child: SeenRefresh(
+                onRefresh: market.refresh,
+                child: NotificationListener<ScrollUpdateNotification>(
+                  onNotification: (n) {
+                    if (n.depth == 0 &&
+                        n.metrics.axis == Axis.vertical &&
+                        (n.scrollDelta ?? 0) > 0 &&
+                        n.metrics.extentAfter < 480 &&
+                        market.products.error == null)
+                      WidgetsBinding.instance.addPostFrameCallback((_) {
+                        if (mounted) market.more();
+                      });
+                    return false;
+                  },
+                  child: LayoutBuilder(
+                    builder: (context, bounds) => ListView(
+                      controller: scroll,
+                      physics: const AlwaysScrollableScrollPhysics(),
+                      keyboardDismissBehavior:
+                          ScrollViewKeyboardDismissBehavior.onDrag,
+                      padding: EdgeInsets.fromLTRB(
+                        margin,
+                        4,
+                        margin,
+                        24 + SeenStyle.under(context),
+                      ),
+                      children: content(bounds.maxWidth - margin * 2),
                     ),
-                    children: content(bounds.maxWidth - margin * 2),
                   ),
                 ),
               ),
@@ -385,10 +392,46 @@ class _MarketViewState extends State<MarketView> {
   }
 }
 
+/// The header has the first part of the entrance. Results keep their scroll
+/// position and never restart the entrance on a refresh or a tab change.
+class MarketContentReveal extends StatelessWidget {
+  const MarketContentReveal({
+    super.key,
+    required this.ready,
+    required this.home,
+    required this.child,
+  });
+  final bool ready, home;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    if (!home) return child;
+    if (!ready) return const SizedBox.shrink();
+    if (SeenMotion.reduced(context)) return child;
+    final total = SeenMotion.tab + SeenMotion.quick;
+    return TweenAnimationBuilder<double>(
+      tween: Tween(begin: 0, end: 1),
+      duration: total,
+      curve: Interval(
+        SeenMotion.tab.inMicroseconds / total.inMicroseconds,
+        1,
+        curve: SeenMotion.enter,
+      ),
+      builder: (_, value, body) => IgnorePointer(
+        ignoring: value == 0,
+        child: Opacity(opacity: value, child: body),
+      ),
+      child: child,
+    );
+  }
+}
+
 /// Everything, the first page, then each main section the server publishes.
 class MarketSectionStrip extends StatelessWidget {
   const MarketSectionStrip({
     super.key,
+    required this.ready,
     required this.selected,
     required this.entries,
     required this.onSelect,
@@ -396,6 +439,7 @@ class MarketSectionStrip extends StatelessWidget {
     this.retry,
   });
   final String selected;
+  final bool ready;
   final List<(String, String)> entries;
   final ValueChanged<String> onSelect;
   final double margin;
@@ -403,90 +447,102 @@ class MarketSectionStrip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final t = Theme.of(context), glass = SeenStyle.glass(context);
-    // Keep the viewport anchored at the reading edge even before data arrives.
-    return SizedBox(
-      width: double.infinity,
-      child: SingleChildScrollView(
-        scrollDirection: Axis.horizontal,
-        padding: EdgeInsets.symmetric(horizontal: margin - 8),
-        child: Row(
-          children: [
-            for (final (id, name) in entries)
-              Builder(
-                key: ValueKey(id),
-                builder: (item) => Semantics(
-                  selected: id == selected,
-                  button: true,
-                  child: InkWell(
-                    borderRadius: glass ? SeenCurve.control : null,
-                    onTap: () {
-                      onSelect(id);
-                      // Brings the chosen name and its neighbours into view.
-                      Scrollable.ensureVisible(
-                        item,
-                        alignment: .5,
-                        alignmentPolicy:
-                            id == MarketController.all ||
-                                id == MarketController.start
-                            ? ScrollPositionAlignmentPolicy.keepVisibleAtStart
-                            : ScrollPositionAlignmentPolicy.explicit,
-                        duration: SeenMotion.of(item, SeenMotion.tab),
-                        curve: SeenMotion.enter,
-                      );
-                    },
-                    child: Container(
-                      constraints: const BoxConstraints(
-                        minHeight: 48,
-                        minWidth: 48,
-                      ),
-                      margin: glass
-                          ? const EdgeInsets.symmetric(
-                              horizontal: 3,
-                              vertical: 5,
-                            )
-                          : EdgeInsets.zero,
-                      padding: EdgeInsets.symmetric(
-                        horizontal: glass ? 14 : 10,
-                      ),
-                      alignment: Alignment.center,
-                      decoration: SeenStyle.box(
-                        context,
-                        id == selected
-                            ? SeenSurface.primary
-                            : SeenSurface.control,
-                        corners: SeenCurve.control,
-                        classic: BoxDecoration(
-                          border: Border(
-                            bottom: BorderSide(
-                              width: 3,
-                              color: id == selected
-                                  ? Seen.gold
-                                  : Colors.transparent,
+    // Reserve the row while loading, then reveal all its labels together.
+    return IgnorePointer(
+      ignoring: !ready,
+      child: AnimatedOpacity(
+        opacity: ready ? 1 : 0,
+        duration: SeenMotion.of(context, SeenMotion.tab),
+        curve: SeenMotion.enter,
+        child: SizedBox(
+          width: double.infinity,
+          child: SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            padding: EdgeInsets.symmetric(horizontal: margin - 8),
+            child: Row(
+              children: [
+                for (final (id, name) in entries)
+                  Builder(
+                    key: ValueKey(id),
+                    builder: (item) => Semantics(
+                      selected: id == selected,
+                      button: true,
+                      child: InkWell(
+                        borderRadius: glass ? SeenCurve.control : null,
+                        onTap: () {
+                          onSelect(id);
+                          // Brings the chosen name and its neighbours into view.
+                          Scrollable.ensureVisible(
+                            item,
+                            alignment: .5,
+                            alignmentPolicy:
+                                id == MarketController.all ||
+                                    id == MarketController.start
+                                ? ScrollPositionAlignmentPolicy
+                                      .keepVisibleAtStart
+                                : ScrollPositionAlignmentPolicy.explicit,
+                            duration: SeenMotion.of(item, SeenMotion.tab),
+                            curve: SeenMotion.enter,
+                          );
+                        },
+                        child: Container(
+                          constraints: const BoxConstraints(
+                            minHeight: 48,
+                            minWidth: 48,
+                          ),
+                          margin: glass
+                              ? const EdgeInsets.symmetric(
+                                  horizontal: 3,
+                                  vertical: 5,
+                                )
+                              : EdgeInsets.zero,
+                          padding: EdgeInsets.symmetric(
+                            horizontal: glass ? 14 : 10,
+                          ),
+                          alignment: Alignment.center,
+                          decoration: SeenStyle.box(
+                            context,
+                            id == selected
+                                ? SeenSurface.primary
+                                : SeenSurface.control,
+                            corners: SeenCurve.control,
+                            classic: BoxDecoration(
+                              border: Border(
+                                bottom: BorderSide(
+                                  width: 3,
+                                  color: id == selected
+                                      ? Seen.gold
+                                      : Colors.transparent,
+                                ),
+                              ),
                             ),
+                          ),
+                          child: Text(
+                            name,
+                            style: id == selected
+                                ? t.textTheme.titleSmall!.copyWith(
+                                    color: glass ? Seen.ink : null,
+                                  )
+                                : t.textTheme.bodyMedium!.copyWith(
+                                    color: t.colorScheme.onSurfaceVariant,
+                                  ),
                           ),
                         ),
                       ),
-                      child: Text(
-                        name,
-                        style: id == selected
-                            ? t.textTheme.titleSmall!.copyWith(
-                                color: glass ? Seen.ink : null,
-                              )
-                            : t.textTheme.bodyMedium!.copyWith(
-                                color: t.colorScheme.onSurfaceVariant,
-                              ),
-                      ),
                     ),
                   ),
-                ),
-              ),
-            if (retry != null)
-              IconButton(
-                onPressed: retry,
-                tooltip: context.say('إعادة تحميل الأقسام', 'Reload sections'),
-                icon: const Icon(Icons.refresh, size: 18),
-              ),
-          ],
+                if (retry != null)
+                  IconButton(
+                    onPressed: retry,
+                    tooltip: context.say(
+                      'إعادة تحميل الأقسام',
+                      'Reload sections',
+                    ),
+                    icon: const Icon(Icons.refresh, size: 18),
+                  ),
+              ],
+            ),
+          ),
         ),
       ),
     );

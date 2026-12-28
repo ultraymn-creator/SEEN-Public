@@ -151,9 +151,21 @@ class _SeenNotchBarState extends State<SeenNotchBar>
               child: glass
                   ? ClipPath(
                       clipper: _Clip(path),
-                      child: const Padding(
-                        padding: EdgeInsets.only(top: 24),
-                        child: SeenGlass(radius: 0, child: SizedBox.expand()),
+                      // Keep all rectangular lens edges outside the visible path.
+                      child: Stack(
+                        clipBehavior: Clip.none,
+                        children: const [
+                          Positioned(
+                            left: -16,
+                            right: -16,
+                            top: 8,
+                            bottom: -16,
+                            child: SeenGlass(
+                              radius: 0,
+                              child: SizedBox.expand(),
+                            ),
+                          ),
+                        ],
                       ),
                     )
                   : const SizedBox.expand(),
@@ -411,9 +423,10 @@ class _Plate extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     if (!glass) {
-      canvas.drawShadow(path, colors.shadow.withValues(alpha: .12), 2, false);
       canvas.drawPath(path, Paint()..color = colors.surface);
     }
+    canvas.save();
+    canvas.clipPath(path);
     canvas.drawPath(
       path,
       Paint()
@@ -421,6 +434,7 @@ class _Plate extends CustomPainter {
         ..strokeWidth = 1
         ..color = colors.outlineVariant,
     );
+    canvas.restore();
   }
 
   @override
@@ -436,14 +450,6 @@ class _Button extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     final center = size.center(Offset.zero);
     final radius = size.shortestSide / 2;
-    canvas.drawCircle(
-      center + const Offset(0, 3),
-      radius,
-      BoxShadow(
-        color: accent.withValues(alpha: dark ? .20 : .14),
-        blurRadius: 6,
-      ).toPaint(),
-    );
     canvas.drawCircle(
       center,
       radius,
